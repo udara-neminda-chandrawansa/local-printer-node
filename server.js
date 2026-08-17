@@ -11,28 +11,7 @@ const app = express();
 const PORT = 3000;
 
 app.use(cors({
-    origin: function (origin, callback) {
-        // Allow requests with no origin (mobile apps, curl, etc.)
-        if (!origin) return callback(null, true);
-        
-        const allowedOrigins = [
-            "http://localhost:8000",
-            "http://localhost:3000",
-            "https://nimkala-fashion-system.siliconradonnetworks.com",
-            "https://system.melonjeans.com",
-            "https://restaurant.onlinesytems.com",
-            "https://cafeomeili-system.onlinesytems.com"
-        ];
-        
-        // Also allow any local IP-based origins (e.g. http://192.168.1.100:8000)
-        const isLocalIP = /^https?:\/\/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?$/;
-        
-        if (allowedOrigins.includes(origin) || isLocalIP.test(origin)) {
-            callback(null, true);
-        } else {
-            callback(new Error(`Origin ${origin} not allowed by CORS`));
-        }
-    },
+    origin: true,
     credentials: true
 }));
 
