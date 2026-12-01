@@ -110,6 +110,93 @@ app.post("/print", async (req, res) => {
     }
 });
 
+// Print route - fixed version
+app.post("/print/front-products", async (req, res) => {
+    try {
+        const { html_content } = req.body;
+
+        if (!html_content) {
+            return res.status(400).json({ error: "html_content is required" });
+        }
+
+        console.log('[PRINT] Received print request, size:', (html_content.length / 1024).toFixed(2), 'KB');
+
+        // Save HTML to temporary file
+        const tempHtmlFile = path.join('/tmp', `print_${Date.now()}.html`);
+        fs.writeFileSync(tempHtmlFile, html_content, 'utf-8');
+        console.log('[PRINT] Saved HTML to:', tempHtmlFile);
+
+        const printer = process.env.PRINTER_NAME || 'default';
+
+        // Try wkhtmltopdf first (best for receipts)
+        try {
+            const tempPdfFile = path.join('/tmp', `print_${Date.now()}.pdf`);
+            await execAsync(`wkhtmltopdf --quiet "${tempHtmlFile}" "${tempPdfFile}"`);
+            console.log('[PRINT] Generated PDF:', tempPdfFile);
+
+            // Send to printer
+            await execAsync(`lp -d "${printer}" "${tempPdfFile}"`);
+            console.log('[PRINT] Sent to printer:', printer);
+
+            // Cleanup
+            fs.unlinkSync(tempHtmlFile);
+            fs.unlinkSync(tempPdfFile);
+
+            return res.json({ 
+                success: true, 
+                message: "Print job sent to printer",
+                printer: printer
+            });
+
+        } catch (wkhtmlError) {
+            console.warn('[PRINT] wkhtmltopdf failed, trying lp directly...');
+
+            // Fallback: Send HTML directly to printer
+            try {
+                await execAsync(`lp -d "${printer}" "${tempHtmlFile}"`);
+                console.log('[PRINT] Sent HTML to printer:', printer);
+                fs.unlinkSync(tempHtmlFile);
+
+                return res.json({ 
+                    success: true, 
+                    message: "Print job sent to printer (HTML mode)",
+                    printer: printer,
+                    warning: "Using HTML mode - consider installing wkhtmltopdf for better results"
+                });
+
+            } catch (lpError) {
+                console.error('[PRINT] LP command failed:', lpError.message);
+                
+                // Last fallback: Save to file
+                const outputDir = path.join(process.cwd(), 'printed_receipts');
+                if (!fs.existsSync(outputDir)) {
+                    fs.mkdirSync(outputDir, { recursive: true });
+                }
+                
+                const outputFile = path.join(outputDir, `receipt_${Date.now()}.html`);
+                fs.copyFileSync(tempHtmlFile, outputFile);
+                fs.unlinkSync(tempHtmlFile);
+                
+                console.log('[PRINT] No printer available, saved to:', outputFile);
+
+                return res.json({ 
+                    success: true, 
+                    message: "Saved to file (no printer available)",
+                    file: outputFile,
+                    warning: "No printer detected. You can print manually from the file."
+                });
+            }
+        }
+
+    } catch (err) {
+        console.error('[PRINT] Unexpected error:', err.message);
+        res.status(500).json({ 
+            error: err.message,
+            details: process.env.NODE_ENV === 'development' ? err.stack : undefined
+        });
+    }
+});
+
 // Get available printers
 app.get("/printers", async (req, res) => {
     try {
